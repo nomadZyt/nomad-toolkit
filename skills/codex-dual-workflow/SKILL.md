@@ -2,15 +2,16 @@
 name: codex-dual-workflow
 description: >-
   Antigravity（Gemini Swarm）与本机 Codex CLI（主力）/ Claude Code CLI（额度耗尽或故障自动降级，沿用用户已配默认模型）的 Rex 可见化分层协同研发工作流。
-  当用户要求使用“双模型流程”、“Codex 协同开发”、“让 Gemini 在 Rex 分屏里开多个 Codex/Claude 并行改项目”，
-  或 Codex 没有额度/出现故障需要自动替换为 Claude Code CLI 执行后端任务并完成端到端方案、开发与自动 Review 时激活本技能。
-  核心机制：严禁将 Codex/Claude 作为隐藏后台 task 启动，也严禁擅自新建独立标签页；必须在当前项目所在的同一个 Rex 标签页（Window）内通过 `rex split` 打开带名字的可见分屏启动执行器（并在 Stage 0 使用 `rex window rename` 将当前 Tab 重命名为简短任务名），
-  支持单路或多路按文件/目录互斥并行（高冲突场景配合独立 git worktree），并在 Codex 无额度、限流、鉴权或服务异常时安全无缝降级切换至本机 Claude Code CLI（同样留在当前 Tab 分屏内），与 Gemini Swarm（规划、前端、独立 Review）闭环协作。
+  核心升级为「双模型独立出方案 → Gemini 融合对比 → 用户亲自拍板」闭环：Stage 1 由 Gemini 默认模型与 Codex `gpt-6.3-astra`（`ultra` 推理等级，Rex 同 Tab 只读可见分屏；异常时降级 Claude 只读分屏）真正并行独立出方案，Stage 2 由 Gemini 主控深度对比融合两份方案并提交 Gate 1 由用户拍板定案，随后进入分层并行开发与自动 Review 闭环。
+  当用户要求使用“双模型流程”、“双方案流程”、“Codex 协同开发”、“让 Gemini 在 Rex 分屏里开多个 Codex/Claude 并行改项目”，
+  或 Codex 没有额度/出现故障需要自动替换为 Claude Code CLI 执行方案/后端任务并完成端到端开发与自动 Review 时激活本技能。
+  可见化铁律：严禁将 Codex/Claude 作为隐藏后台 task 启动，也严禁擅自新建独立标签页；必须在当前项目所在的同一个 Rex 标签页（Window）内通过 `rex split` 打开带名字的可见分屏启动执行器（并在 Stage 0 使用 `rex window rename` 将当前 Tab 重命名为简短任务名），
+  支持单路或多路按文件/目录互斥并行（高冲突场景配合独立 git worktree），并在 Codex 无额度、限流、鉴权或服务异常时安全无缝降级切换至本机 Claude Code CLI（同样留在当前 Tab 分屏内），与 Gemini Swarm（默认模型规划融合、前端、独立 Review）闭环协作。
 ---
 
-# Antigravity (Gemini Swarm) × Codex / Claude Code · Rex 可见化协同研发工作流
+# Antigravity (Gemini Swarm) × Codex / Claude Code · Rex 可见化双方案协同研发工作流
 
-当前主会话作为 **总调度官（Coordinator）+ 方案定稿人 + 最终放行仲裁者**，使用 Gemini Swarm 负责方案规划、前端 UI 与独立代码审查，并通过 **Rex CLI** 在当前项目所在的**同一个 Rex 标签页（Window）**内重命名当前 Tab 并开启**可见分屏（`rex split`）**调度 1 个或多个本机编码执行器（**主力：`codex` CLI**；**自动降级：`claude` CLI（Claude Code，沿用用户已配置的默认模型）**）执行服务端或分模块并行开发，让整个实现过程对用户完全透明、同屏对照、可随时介入，且在 Codex 额度耗尽或异常时不阻塞后端交付。
+当前主会话作为 **总调度官（Coordinator）+ 双方案融合官 + 最终放行仲裁者**（使用 **Gemini 默认模型**），在方案阶段采用 **双模型独立并行出方案（Gemini 默认模型 ∥ Codex `gpt-6.3-astra` + `ultra`）→ Gemini 深度对比融合 → 用户亲自拍板（Gate 1）** 机制；确认定稿后，由 Gemini Swarm 负责前端 UI 与独立代码审查，并通过 **Rex CLI** 在当前项目所在的**同一个 Rex 标签页（Window）**内重命名当前 Tab、开启**可见分屏（`rex split`）**调度 1 个或多个本机编码执行器（**主力：`codex` CLI**；**自动降级：`claude` CLI（Claude Code，沿用用户已配置的默认模型）**）执行服务端或分模块并行开发，让方案碰撞与编码实现全程对用户完全透明、同屏对照、可随时介入，且在 Codex 额度耗尽或异常时不阻塞交付。
 
 ---
 
@@ -50,23 +51,25 @@ description: >-
 
 | 阶段 / 角色 | 执行载体 | 固定 / 推荐模型配置 | 说明 |
 | :--- | :--- | :--- | :--- |
-| **复杂方案规划**（2 名分工） | Swarm `architect` + `risk-auditor` | `gemini-4-carbon-high` | 跨模块/重构/高风险链路/用户显式指定 |
-| **一般方案规划**（1 名） | Swarm `planner` | `gemini-4-neon-xhigh` | 常规功能迭代/单模块/边界清晰需求 |
-| **前端开发**（UI 原型 + 联调） | Swarm `frontend` | `gemini-4-neon-high` | 独占全部前端代码，Gate 2 后原会话续做联调 |
-| **后端/模块编码（主力）** | **Rex 可见分屏中的 `codex`** | 默认沿用 `~/.codex/config.toml`（必要时显式 `-m` / `-c` 覆盖） | 首选执行器；全程可见，严禁作为隐藏后台 task 启动 |
-| **后端/模块编码（降级/直用）** | **Rex 可见分屏中的 `claude`** | **不传 `--model` / `--effort`**，完整沿用 `~/.claude/settings.json` 已配置的默认模型与网关 | 当 Codex 无额度、限流、认证失败、服务异常或用户显式指定时无缝替换；严禁硬编码模型名覆写用户配置 |
-| **独立审查验收** | Swarm `verifier` | `gemini-4-neon-high` | 只读审查 + 实测确定性命令，不直接改业务代码 |
+| **Stage 1 · 方案 A（Gemini 线）** | Swarm `gemini-planner`（复杂需求可并行加 `risk-auditor`） | **Gemini 默认模型**（`swarm add` **不传 `model`**，完整继承当前主会话默认模型） | 独立只读调研源码并输出 `01_gemini_plan.md`；与 Codex 方案线互不剧透、并行出稿 |
+| **Stage 1 · 方案 B（Codex 主力线）** | **Rex 可见只读分屏 `codex-plan`** | 显式 **`-m gpt-6.3-astra -c 'model_reasoning_effort="ultra"'`** + **`-s read-only`** | 独立只读深度推演并输出 `01_codex_plan.md`；强制只读锁死，严禁改代码，严禁隐藏后台运行 |
+| **Stage 1 · 方案 B（降级替代线）** | **Rex 可见只读分屏 `claude-plan`** | **不传 `--model` / `--effort`**，完整沿用 `~/.claude/settings.json` 默认模型，锁定 `--permission-mode plan` | 当 Codex 无额度、限流、鉴权或服务异常时自动替代出第二份异构只读方案 `01_claude_plan.md` |
+| **Stage 2 · 双方案融合定稿** | 主控 `coordinator` | **Gemini 默认模型**（当前主会话自身） | 客观对比两份独立方案的共识与分歧，取长补短融合输出 `02_final_plan.md`，提交 **Gate 1 由用户亲自拍板** |
+| **Stage 3/4 · 前端开发**（UI 原型 + 联调） | Swarm `frontend` | 默认继承主会话模型（或按需指定 `gemini-4-neon-high`） | 独占全部前端代码，Gate 2 后原会话续做联调 |
+| **Stage 4/5 · 后端/模块编码（主力）** | **Rex 可见分屏中的 `codex`** | 默认沿用 `~/.codex/config.toml`（兼顾编码速度与额度；必要时显式 `-m` / `-c` 覆盖） | 首选编码执行器；全程同 Tab 可见，严禁作为隐藏后台 task 启动 |
+| **Stage 4/5 · 后端/模块编码（降级/直用）** | **Rex 可见分屏中的 `claude`** | **不传 `--model` / `--effort`**，完整沿用 `~/.claude/settings.json` 已配置的默认模型与网关 | 当 Codex 无额度、限流、认证失败、服务异常或用户显式指定时无缝替换；严禁硬编码模型名覆写用户配置 |
+| **Stage 5 · 独立审查验收** | Swarm `verifier` | 默认继承主会话模型（或按需指定 `gemini-4-neon-high`） | 只读审查 + 实测确定性命令，不直接改业务代码 |
 
-> **额度保护**：严禁在方案设计阶段调用 Codex 或 Claude；如涉及前端 UI，后端执行器严禁触碰前端目录与样式文件（除非用户在纯重构/多模块任务中显式分配了前端模块）。
+> **只读与职责边界保护**：Stage 1 方案阶段各方**严禁修改任何业务仓库文件**（Codex 强制 `-s read-only`，Claude 强制 `--permission-mode plan`，Gemini 仅只读）；Stage 1 仅开启 1 路只读方案分屏（`codex-plan` / `claude-plan`），且**不强迫编码阶段也使用 `ultra`**（编码阶段默认沿用 `~/.codex/config.toml` 以兼顾效率）。如涉及前端 UI，后端编码执行器严禁触碰前端目录与样式文件（除非用户在纯重构/多模块任务中显式分配了前端模块）。
 
 ### 4. 工作流硬性红线
 
-1. **双人工确认门禁**：
-   - **Gate 1（必选）**：形成《最终技术方案》（含选定执行器 `codex`/`claude`、并行任务分片、目录白名单与 Worktree 决策）后**必须暂停等待用户确认**，未经确认禁止开屏编码。
+1. **双人工确认门禁（用户亲自拍板铁律）**：
+   - **Gate 1（必选）**：必须先完成 **Gemini 默认模型 ∥ Codex `gpt-6.3-astra (ultra)` 双模型独立出方案**，再由 Gemini 主控输出含对比表、取舍理由与待决策项的融合版《最终技术方案》（含选定编码执行器 `codex`/`claude`、并行任务分片、目录白名单与 Worktree 决策）并附双原始方案链接，**必须暂停交由用户亲自确认拍板**；未经用户明确确认严禁进入 Stage 3 / Stage 4 修改任何代码或开屏编码。
    - **Gate 2（仅含前端 UI 时）**：Swarm `frontend` 完成真实 UI 原型与静态 Mock 后**必须暂停等待用户确认视觉与交互**，再进入联调与后端开发。
    - Gate 确认之后，**开发 →（异常时自动降级 Claude）→ Review → 自动返工**全程自动闭环。
 2. **过程 100% 同屏可见 & Tab 必重命名**：
-   - 严禁在 Rex 环境下用内部 `run_command` 静默后台调用 `codex_bridge.sh exec` 隐藏 Codex 或 Claude 过程。
+   - 无论 Stage 1 双方案起草还是 Stage 4/5 编码开发，严禁在 Rex 环境下用内部 `run_command` 静默后台调用 `codex_bridge.sh plan/exec` 隐藏 Codex 或 Claude 过程。
    - **默认一律在当前 Tab 内用 `rex split -b ...` 分屏展示**，严禁擅自使用 `rex window new` 或 `rex run` 把 Codex/Claude 开到单独的新 Tab 中；新建分屏默认加 `--focus=false`，不打断用户当前焦点。
    - 必须在 Stage 0（最迟开屏前）对当前 Tab 执行 `rex window rename "$WINDOW_ID" "<简短任务名>"`，确保侧边栏清晰可辨识。
 3. **并行防覆盖 & 降级防双写铁律**：
@@ -97,7 +100,43 @@ rex window rename "$WINDOW_ID" "<简短任务名>"
 
 ---
 
-### 2.1 方式 A（默认推荐）：当前 Tab 内交互式可见分屏
+### 2.1 Stage 1 专属：双方案只读可见分屏（Codex `gpt-6.3-astra` + `ultra` / 降级 Claude）
+
+Stage 1 方案起草是一次性**只读深度推理**任务，**首选在当前 Tab 内使用 `--keep-open` 非交互只读可见分屏**：
+- **三大优势**：① 在当前 Tab 右侧实时直播推理过程，100% 同屏可见；② `-s read-only` 强制锁死只读沙箱，零改代码风险；③ 通过 `-o "$RUN_DIR/01_codex_plan.md"` 由 CLI 原生无损写出完整 Markdown 方案（不受只读沙箱对 `$RUN_DIR` 的写入限制），跑完自动退出并可用 `rex wait` 精确协同与检测异常降级。
+
+#### P1. 主力方案分屏：`codex-plan`（显式锁定 `gpt-6.3-astra` + `ultra`）
+```sh
+# 先将「模板 1B」写入 $RUN_DIR/01_codex_plan_prompt.md
+# 若 PROJECT_DIR 不是 Git 仓库，在 codex exec 参数中追加 --skip-git-repo-check
+created_plan=$(rex split -b "$REX_BLOCK" --split=right --focus=false --keep-open --env PATH \
+  -c "$PROJECT_DIR" --label codex-plan --json -- \
+  sh -c "exec codex exec -C '$PROJECT_DIR' -s read-only --ephemeral -m gpt-6.3-astra -c 'model_reasoning_effort=\"ultra\"' -o '$RUN_DIR/01_codex_plan.md' - < '$RUN_DIR/01_codex_plan_prompt.md'")
+pane_plan=$(printf '%s' "$created_plan" | jq -er '.block_ids[0]')
+```
+
+#### P2. 降级方案分屏：`claude-plan`（仅当 Codex 无额度/不可用或用户显式指定时）
+```sh
+# 完整沿用 ~/.claude/settings.json 默认模型，严禁传 --model / --effort，锁定 --permission-mode plan 只读
+created_plan=$(rex split -b "$REX_BLOCK" --split=right --focus=false --keep-open --env PATH \
+  -c "$PROJECT_DIR" --label claude-plan --json -- \
+  bash -o pipefail -c "claude -p --permission-mode plan < '$RUN_DIR/01_codex_plan_prompt.md' | tee '$RUN_DIR/01_claude_plan.md'")
+pane_plan=$(printf '%s' "$created_plan" | jq -er '.block_ids[0]')
+```
+
+#### P3. 等待完成、校验产物与自动降级
+```sh
+# ultra 深度推理可能耗时较长，等待窗口建议给足（如 15m）
+rex wait "$pane_plan" --for 15m --json
+rex block call -b "$pane_plan" process
+```
+- 检查 `last_exit == 0` 且 `$RUN_DIR/01_codex_plan.md` 非空 → 立即读取与 Gemini 方案进入 Stage 2 融合；
+- 若 `codex-plan` 非零退出或输出文件为空：立即用 `rex capture -b "$pane_plan" --trim --unwrap | /Users/user/.gemini/config/skills/codex-dual-workflow/scripts/codex_bridge.sh classify` 核查；命中额度/限流/鉴权/服务异常时，**立即在当前 Tab 内以 `claude-plan`（P2）接力出第二份只读方案**并向用户播报；若 `claude-plan` 亦失败，触发双引擎熔断并询问用户是否改为仅由 Gemini 单边出方案。
+- **分屏复用/整理**：Gate 1 确认期间保留 `codex-plan`（或 `claude-plan`）分屏方便用户回看；进入 Stage 4 编码阶段若当前 Tab 分屏较拥挤，可在确认方案已完整落盘后按需关闭已退出的只读规划屏（`rex block close "$pane_plan"`）再腾出空间给编码分屏。
+
+---
+
+### 2.2 编码方式 A（默认推荐）：当前 Tab 内交互式可见分屏
 
 适用于绝大多数场景：全程与 Antigravity **同 Tab 分屏对照**、用户随时可切屏干预、Review 返工直接在原分屏续聊（零上下文丢失）。
 
@@ -171,7 +210,7 @@ pane_db=$(printf '%s' "$created2" | jq -er '.block_ids[0]')
      rex capture -b "$pane_id" --trim --unwrap | \
        /Users/user/.gemini/config/skills/codex-dual-workflow/scripts/codex_bridge.sh classify
      ```
-     若 `should_fallback: true` 或进程非零崩溃，**立即按 2.3 节协议无缝降级至 Claude Code CLI**！
+     若 `should_fallback: true` 或进程非零崩溃，**立即按 2.4 节协议无缝降级至 Claude Code CLI**！
   5. **Claude 亦不可用 / 异常退出**：通过 `rex block call -b "$pane_id" process` 核实 `last_exit` 与报错输出；若已处于降级后的 Claude 分屏且同样不可恢复报错，触发**双引擎熔断**并如实向用户汇报。
 
 #### A5. Stage 5 Review 返工（原分屏无缝续聊）
@@ -180,11 +219,11 @@ pane_db=$(printf '%s' "$created2" | jq -er '.block_ids[0]')
 rex send -b "$pane_id" "请阅读 $RUN_DIR/05_review_r1_${label}.md 并逐项修复其中的 P0/P1 问题，重跑验收命令后按格式汇报结果并写入 $RUN_DIR/${label}_r1_result.md。" && \
   rex send-key -b "$pane_id" enter
 ```
-> 若返工期间原 Codex 分屏发生额度耗尽或故障，同样按 2.3 节立即新开 `claude-<模块名>` 分屏接力修复，无需中断 Review 闭环。
+> 若返工期间原 Codex 分屏发生额度耗尽或故障，同样按 2.4 节立即新开 `claude-<模块名>` 分屏接力修复，无需中断 Review 闭环。
 
 ---
 
-### 2.2 方式 B（可选）：非交互可见分屏 + `--keep-open` + `rex wait`
+### 2.3 编码方式 B（可选）：非交互可见分屏 + `--keep-open` + `rex wait`
 
 适用于边界完全固定、无需中途交互的一次性批处理子任务，进程结束会自动退出，可精确用 `rex wait` 等待。
 
@@ -208,21 +247,23 @@ rex send -b "$pane_id" "请阅读 $RUN_DIR/05_review_r1_${label}.md 并逐项修
   rex block call -b "$pane_id" process
   rex capture -b "$pane_id" --trim --unwrap | tail -n 120
   ```
-  - 若 Codex 方式 B 进程非零退出或 `classify` 判定命中额度/故障，直接按 2.3 节改用 Claude Code 重跑/接力；
+  - 若 Codex 方式 B 进程非零退出或 `classify` 判定命中额度/故障，直接按 2.4 节改用 Claude Code 重跑/接力；
   - 注意：`--keep-open` 进程退出后的分屏已无法再接收输入；多轮返工优先使用方式 A。
 
 ---
 
-### 2.3 Codex → Claude Code 全链路自动降级协议
+### 2.4 Codex → Claude Code 全链路自动降级协议
 
 #### 触发条件（满足任一即触发）
 1. **前置触发（Stage 0 / 用户声明）**：
-   - 用户明确说“Codex 没额度了 / 直接用 Claude Code 跑后端”；
+   - 用户明确说“Codex 没额度了 / 直接用 Claude Code”；
    - 或 Stage 0 运行 `codex_bridge.sh check` / `check --probe` 返回 `recommended_engine: "claude"`（Codex 未安装、未登录或探活失败，且 Claude 可用）。
-2. **运行期触发（Stage 4）**：
+2. **方案期触发（Stage 1）**：
+   - 只读方案分屏 `codex-plan`（`gpt-6.3-astra` + `ultra`）执行失败或命中额度/限流/鉴权/服务异常（`classify` 返回 `should_fallback: true` 或 `last_exit != 0` 且无有效方案产物），自动在当前 Tab 内切换至只读可见分屏 `claude-plan`（`--permission-mode plan`，沿用用户默认模型）完成方案 B。
+3. **运行期触发（Stage 4）**：
    - Codex 分屏输出命中额度/限流/鉴权/服务异常（`usage limit`、`insufficient_quota`、`429`、`rate limit`、`hit your limit`、`401/403`、`500/502/503`、`stream disconnected` 等，可由 `codex_bridge.sh classify` 确认）；
    - 或 Codex 进程异常崩溃退出（`last_exit != 0` 且非用户主动中断）。
-3. **返工期触发（Stage 5）**：
+4. **返工期触发（Stage 5）**：
    - Stage 4 由 Codex 完成，但 Stage 5 返工指令发出后 Codex 额度耗尽或异常。
 
 #### 安全无缝交接 SOP（运行期 / 返工期必做 5 步）
@@ -303,30 +344,49 @@ rex send -b "$pane_id" "请阅读 $RUN_DIR/05_review_r1_${label}.md 并逐项修
 
 ---
 
-### Stage 1：Gemini Swarm 分级只读规划
-先快速定位项目核心目录、依赖文件及 `GEMINI.md` / `AGENTS.md` / `CLAUDE.md`（若存在），派发 Swarm 只读规划 worker（参照 [prompt-templates.md](./references/prompt-templates.md)「模板 1A / 1B」）：
-- **复杂方案（`COMPLEX`）**：并行拉起 `architect` + `risk-auditor`（均为 `gemini-4-carbon-high`）。
-- **一般方案（`STANDARD`）**：拉起单个 `planner`（`gemini-4-neon-xhigh`）。
-- 所有规划 worker 均使用默认 `workspace:"inherit"` 且**严禁修改任何仓库文件**；产出中必须明确共享契约、并行分片白名单与 Worktree 建议。
+### Stage 1：双模型独立只读出方案（Gemini 默认模型 ∥ Codex `gpt-6.3-astra` + `ultra`）
+先快速定位项目核心目录、依赖文件及 `GEMINI.md` / `AGENTS.md` / `CLAUDE.md`（若存在），随后**同时并行**启动两条完全独立的只读规划线（**盲审隔离原则**：双方基于同一份原始需求与上下文独立调研源码，互相不可见对方草稿，杜绝先入为主的锚定偏见）：
+
+1. **方案 A · Gemini 默认模型线（Swarm 只读规划）**：
+   - 参照 [prompt-templates.md](./references/prompt-templates.md)「模板 1A」派发 Swarm 规划 worker（使用默认 `workspace:"inherit"`，**调用 `swarm{action:"add"}` 时不传 `model` 参数，严格继承当前主会话 Gemini 默认模型**，严禁修改任何仓库文件）：
+     - **一般需求（`STANDARD`）**：派发 1 名 `gemini-planner`，产出写入 `$RUN_DIR/01_gemini_plan.md`；
+     - **复杂需求（`COMPLEX`）**：并行派发 `gemini-planner` + `risk-auditor`（均不传 `model`，完整继承当前 Gemini 默认模型），分别产出 `$RUN_DIR/01_gemini_plan.md` 与 `$RUN_DIR/01_risk_audit.md`。
+2. **方案 B · Codex `gpt-6.3-astra (ultra)` 线（Rex 同 Tab 只读可见分屏）**：
+   - 参照 [prompt-templates.md](./references/prompt-templates.md)「模板 1B」将同一份需求与上下文写入 `$RUN_DIR/01_codex_plan_prompt.md`；
+   - 按第二章「2.1 Stage 1 专属：双方案只读可见分屏」启动分屏：
+     - 当 `ACTIVE_ENGINE == codex`：在当前 Tab 内通过 `rex split --keep-open --label codex-plan` 启动只读 `codex exec -s read-only --ephemeral -m gpt-6.3-astra -c 'model_reasoning_effort="ultra"' -o "$RUN_DIR/01_codex_plan.md"`；
+     - 当 `ACTIVE_ENGINE == claude`（已前置降级）或 `codex-plan` 运行期间触发额度/限流/鉴权/服务异常时：立即按 2.4 节协议在当前 Tab 内切换为只读分屏 `claude-plan`（`claude -p --permission-mode plan`，沿用用户默认模型，输出至 `$RUN_DIR/01_claude_plan.md`），并第一时间向用户播报降级原因；
+     - 若处于非 Rex 环境且经用户显式授权兜底：调用 `codex_bridge.sh plan --cwd "$PROJECT_DIR" --prompt-file "$RUN_DIR/01_codex_plan_prompt.md" --out "$RUN_DIR/01_codex_plan.md"`（默认已锁定 `gpt-6.3-astra` + `ultra` 与只读模式，失败自动降级 Claude）。
+   - 启动后立即向用户播报双方案并行进度（Gemini 默认模型规划线 + Rex 可见分屏 `codex-plan` [`gpt-6.3-astra` / `ultra`]）。
+3. **汇聚双稿**：等待 Gemini 规划线回报且 `rex wait "$pane_plan"` 退出成功，核实两份独立方案文件均完整落盘后再进入 Stage 2。
 
 ---
 
-### Stage 2：方案融合定稿 → ⏸ Gate 1 人工确认
-1. 主控整合规划产出，参照 [prompt-templates.md](./references/prompt-templates.md)「模板 2」输出 **《最终技术方案》** 至 `$RUN_DIR/02_final_plan.md`：
+### Stage 2：Gemini 深度融合双方案 → ⏸ Gate 1 用户亲自确认拍板
+1. **双方案客观深度对比与融合（主控 Gemini 默认模型执行）**：
+   - 完整通读 `$RUN_DIR/01_gemini_plan.md`（及复杂模式下的 `$RUN_DIR/01_risk_audit.md`）与 `$RUN_DIR/01_codex_plan.md`（若降级则为 `$RUN_DIR/01_claude_plan.md`）；
+   - 保持客观中立（严禁偏袒任一方或机械拼接），逐项识别：
+     - **核心共识**：两模型共同确认的架构边界、数据流与风险点；
+     - **关键分歧与优势互补**：针对架构选型、契约签名、深层并发/边界防控、文件拆分与 Worktree 策略列出明确对比表，标清每项采纳 Gemini、采纳 Codex 还是综合改良，并给出工程依据；
+     - **待用户拍板的可选决策点（如有）**：若存在架构路线、成本/扩展性权衡等不宜单方面替用户决定的重大分歧，显式列出选项与推荐方案留待用户定夺。
+2. **输出融合定稿**：参照 [prompt-templates.md](./references/prompt-templates.md)「模板 2」将融合版 **《最终技术方案》** 落盘至 `$RUN_DIR/02_final_plan.md`，包含：
+   - 双方案核心对比与融合决策表；
    - 核心设计决策与风险防控项；
-   - **选定的后端执行器与降级策略**（标明主力 `codex` 或已前置降级 `claude` 及原因，确认 Claude 沿用默认模型配置）；
+   - **选定的后端编码执行器与降级策略**（标明主力 `codex` 默认配置或已前置降级 `claude` 默认模型及原因）；
    - **锁死的共享契约**（API 路径、入参/出参类型、错误码、核心 Schema）；
    - **并行分工与互斥白名单表**（明确前端独占路径、各执行器命名分屏独占路径、共享文件锁定策略、是否启用 Git Worktree）；
    - 确定性验收命令（构建、类型检查、Lint、单元测试）。
-2. **⏸ Gate 1 暂停确认**：向用户展示《最终技术方案》核心摘要（重点确认执行器选型、分屏拆分方案与是否用 Worktree）并等待拍板。
-3. **资源回收与前置准备**：Gate 1 确认后立即 `swarm{action:"kill"}` 回收 Stage 1 规划 worker；若有共享契约文件或需要建 Worktree，在此先完成落盘/建树。
+3. **⏸ Gate 1 强制暂停，由用户亲自确认**：
+   - 在终端清晰呈现：双方案核心对比与取舍摘要、融合版《最终技术方案》关键内容、待用户决策项（如有），以及 **三份方案的可点击链接**（`01_gemini_plan.md`、`01_codex_plan.md`/`01_claude_plan.md`、`02_final_plan.md`），方便用户随时抽查原始细节；
+   - **必须等待用户明确确认拍板**（若用户提出修改意见或选择了某个分歧选项，原地修订 `$RUN_DIR/02_final_plan.md` 并再次确认），未经用户同意严禁进入 Stage 3 / Stage 4。
+4. **资源回收与前置准备**：用户拍板确认后立即 `swarm{action:"kill"}` 回收 Stage 1 规划 worker；若有共享契约文件或需要建 Worktree，在此先完成落盘/建树。
 
 ---
 
 ### Stage 3：前端高审美 UI 原型先行 → ⏸ Gate 2 人工确认（仅 `HAS_FRONTEND = true`）
 > 若 `HAS_FRONTEND = false`，直接跳过进入 Stage 4。
 
-1. 拉起 Swarm `frontend`（`gemini-4-neon-high`），参照「模板 3A-UI」基于 `$RUN_DIR/02_final_plan.md` 完成真实页面/组件、样式、交互态与静态 Mock，预留对齐契约的 Service / Hook 抽象并自检构建通过。
+1. 拉起 Swarm `frontend`（默认继承主会话模型，或按需指定 `gemini-4-neon-high`），参照「模板 3A-UI」基于 `$RUN_DIR/02_final_plan.md` 完成真实页面/组件、样式、交互态与静态 Mock，预留对齐契约的 Service / Hook 抽象并自检构建通过。
 2. **⏸ Gate 2 暂停确认**：向用户列出前端文件、视觉要点与预览方式，等待确认；若需微调直接 `post_message` 给 `@frontend` 原会话修改。确认期间保持 `frontend` 为 `waiting`，不要 kill。
 
 ---
@@ -334,13 +394,13 @@ rex send -b "$pane_id" "请阅读 $RUN_DIR/05_review_r1_${label}.md 并逐项修
 ### Stage 4：分层并行开发（前端联调 ∥ 1~N 个可见执行器分屏）
 1. **后端/模块可见分屏线（按 `ACTIVE_ENGINE` 启动 `codex` 或 `claude`）**：
    - 参照「模板 3B」为每个分片写入 `$RUN_DIR/<label>_prompt.md`（写清分屏名、独占白名单、禁止触碰区域、验收命令与结项汇报/落盘格式）；
-   - 按第二章「2.1 方式 A（默认）」或「2.2 方式 B（可选）」在当前项目 Rex Session 中打开带名字的可见分屏并下发任务；
-   - 立即向用户播报已开启的分屏名称、实际执行器（Codex / Claude Code 默认模型）、负责目录（及 Worktree 路径，如有），方便用户实时观看。
+   - 按第二章「2.2 编码方式 A（默认）」或「2.3 编码方式 B（可选）」在当前项目 Rex Tab 中打开带名字的可见分屏并下发任务（若 Stage 1 的只读规划屏已退出且当前 Tab 分屏较挤，可确认方案已落盘后关闭旧规划屏再开编码分屏）；
+   - 立即向用户播报已开启的分屏名称、实际执行器（Codex 默认配置 / Claude Code 默认模型）、负责目录（及 Worktree 路径，如有），方便用户实时观看。
 2. **前端联调线（仅 `HAS_FRONTEND = true`）**：
    - 通过 `post_message` 唤醒 `@frontend` 原会话执行「模板 3A-联调」，保持视觉零漂移接入真实接口并自检通过。
 3. **协同监控、异常自动降级与汇总**：
    - 方式 A 通过适度间隔的 `rex capture` + `$RUN_DIR/<label>_result.md` 监控各分屏状态，遇审批/信任提示立即通知用户；
-   - **一旦检测到某 Codex 分屏额度耗尽、限流或异常崩溃，立即按 2.3 节安全降级切换至 Claude Code 接管**（账号级错误联动切换其余未完成分片），全程对用户可见并即时播报；
+   - **一旦检测到某 Codex 分屏额度耗尽、限流或异常崩溃，立即按 2.4 节安全降级切换至 Claude Code 接管**（账号级错误联动切换其余未完成分片），全程对用户可见并即时播报；
    - 若使用了独立 Worktree，待所有并行分屏自测通过后，由主控按既定顺序合入主工作分支并核验无合并冲突，随后进入 Stage 5。
 
 ---
@@ -348,13 +408,13 @@ rex send -b "$pane_id" "请阅读 $RUN_DIR/05_review_r1_${label}.md 并逐项修
 ### Stage 5：Swarm 独立 `verifier` 审查与双线自动返工闭环（各自上限 ≤ 3 轮）
 初始化 `fe_fix_round = 0`、`worker_fix_round = 0`、`MAX_FIX_ROUNDS = 3`。
 
-1. 拉起独立审查员 `verifier`（`gemini-4-neon-high`），参照「模板 4A」只读执行五项硬核审查：全量 `git diff` 审计、契约与文件白名单核对（严查越界修改）、前端视觉零漂移检查、实跑全部确定性验收命令，并按 `[FRONTEND]` 与 `[WORKER:<label>]`（如 `[CODEX:codex-api]` / `[CLAUDE:claude-api]`）分级输出 P0/P1/P2 问题。
+1. 拉起独立审查员 `verifier`（默认继承主会话模型，或按需指定 `gemini-4-neon-high`），参照「模板 4A」只读执行五项硬核审查：全量 `git diff` 审计、契约与文件白名单核对（严查越界修改）、前端视觉零漂移检查、实跑全部确定性验收命令，并按 `[FRONTEND]` 与 `[WORKER:<label>]`（如 `[CODEX:codex-api]` / `[CLAUDE:claude-api]`）分级输出 P0/P1/P2 问题。
 2. **主控仲裁与自动返工**：
    - **全绿通过（前后端与所有分片 P0 = 0 且 P1 = 0 且命令全绿）**：跳出循环进入 Stage 6。
    - **存在前端 P0/P1 且 `fe_fix_round < 3`**：`fe_fix_round += 1`，通过 `post_message` 打回 `@frontend` 修复。
    - **存在后端/模块分片 P0/P1 且 `worker_fix_round < 3`**：`worker_fix_round += 1`，参照「模板 4B」按分片写入 `$RUN_DIR/05_review_r${worker_fix_round}_${label}.md`：
      - 方式 A（默认）：通过 `rex send` + `rex send-key enter` 直接发回对应的原可见分屏修复，并监控完成状态；
-     - **返工期故障降级**：若原 Codex 分屏在返工时触发额度耗尽或故障，立即按 2.3 节停掉原屏并新开 `claude-<模块名>` 可见分屏（提供 `02_final_plan.md` 与 `05_review_rN_<label>.md`）接力修复；
+     - **返工期故障降级**：若原 Codex 分屏在返工时触发额度耗尽或故障，立即按 2.4 节停掉原屏并新开 `claude-<模块名>` 可见分屏（提供 `02_final_plan.md` 与 `05_review_rN_<label>.md`）接力修复；
      - 方式 B（可选）：新开可见分屏执行 `codex exec resume` 或 `claude -p --resume`（带 `--keep-open`）修复并 `rex wait`。
    - 本轮打回项完成后通知 `@verifier` 复审，直至通过或触发 3 轮熔断（或连续 2 轮同一问题零进展时停止循环并输出《熔断汇报》）。
 
@@ -366,7 +426,7 @@ rex send -b "$pane_id" "请阅读 $RUN_DIR/05_review_r1_${label}.md 并逐项修
    - 默认**保留已完成的可见分屏**（含降级前的故障 Codex 屏与接力的 Claude 屏），方便用户回看执行过程与最终输出；不擅自关闭，也不重命名 Rex Session。
    - 如使用了临时 Worktree，向用户汇报路径并确认是否执行 `git worktree remove` 清理（或在合并验证无误后按用户要求清理）。
 3. 向用户输出精炼、高可读性的最终交付报告：
-   - **执行链路、分屏与降级摘要**（复杂度级别、各分屏实际执行器 Codex / Claude Code、是否发生自动降级及原因）；
+   - **双方案融合与执行链路摘要**（Gemini 默认模型 + Codex `gpt-6.3-astra (ultra)` 方案融合要点、各分屏实际执行器 Codex / Claude Code、是否发生自动降级及原因）；
    - **需求与方案达成度**；
    - **完整变更文件清单**（按 `frontend` 与各模块分片归类，附可点击链接）；
    - **Review 闭环记录**（各线轮次与拦截修复的关键 P0/P1 问题）；

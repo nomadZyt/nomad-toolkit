@@ -19,10 +19,11 @@ Usage:
   codex_bridge.sh resume (--session-id <id> | --meta <exec_meta.json>) --prompt-file <file> --out <file> [--engine auto|codex|claude] [--cwd <dir>] [--out-meta <file>] [--events <file>] [--log <file>] [--model <m>] [--effort <e>] [--image <file> ...]
 
 Notes:
-  - Codex 默认沿用 ~/.codex/config.toml 中的模型与推理配置。
+  - Codex 编码阶段（exec/resume）默认沿用 ~/.codex/config.toml 中的模型与推理配置。
+  - Codex 双方案规划阶段（plan）默认显式使用 gpt-6.3-astra + model_reasoning_effort="ultra"（可通过 --model / --effort 或 CODEX_PLAN_MODEL / CODEX_PLAN_EFFORT 覆盖）。
   - Claude Code 默认不覆写 --model / --effort，完整沿用 ~/.claude/settings.json 中已配置的默认模型与网关。
   - --engine 默认值为 auto：优先 Codex，若 Codex 缺失、无额度、限流、认证失败或服务异常，自动无缝降级至 Claude Code CLI。
-  - 在 Rex 环境下请直接通过 rex split 在当前 Tab 内打开可见分屏运行 Codex 或 Claude（并先用 rex window rename 重命名当前 Tab），不要使用本脚本隐藏后台执行，也不要擅自新建独立 Tab。
+  - 在 Rex 环境下请直接通过 rex split 在当前 Tab 内打开可见分屏运行 Codex 或 Claude（Stage 1 只读规划屏与 Stage 4/5 编码屏均须同 Tab 可见，并先用 rex window rename 重命名当前 Tab），不要使用本脚本隐藏后台执行，也不要擅自新建独立 Tab。
   - plan 模式强制锁定只读权限（Codex read-only / Claude plan），防止误改仓库文件。
 EOF
 }
@@ -405,6 +406,10 @@ result = {
         "version": codex_ver.strip(),
         "login_status": codex_login.strip(),
         "config_toml": codex_toml,
+        "plan_defaults": {
+            "model": os.environ.get("CODEX_PLAN_MODEL", "gpt-6.3-astra"),
+            "reasoning_effort": os.environ.get("CODEX_PLAN_EFFORT", "ultra"),
+        },
         "probe": {
             "status": probe_status,
             "category": probe_category,
@@ -435,12 +440,14 @@ write_codex_meta_and_summary() {
   local log_file="$7"
   local meta_file="$8"
   local fallback_sid="${9:-}"
+  local effective_model="${10:-}"
+  local effective_effort="${11:-}"
 
-  python3 - "$mode" "$cwd" "$sandbox" "$exit_code" "$events_file" "$out_file" "$log_file" "$meta_file" "$fallback_sid" <<'PY'
+  python3 - "$mode" "$cwd" "$sandbox" "$exit_code" "$events_file" "$out_file" "$log_file" "$meta_file" "$fallback_sid" "$effective_model" "$effective_effort" <<'PY'
 import json, os, sys
 from datetime import datetime, timezone
 
-mode, cwd, sandbox, exit_code_s, events_file, out_file, log_file, meta_file, fallback_sid = sys.argv[1:10]
+mode, cwd, sandbox, exit_code_s, events_file, out_file, log_file, meta_file, fallback_sid, effective_model, effective_effort = sys.argv[1:12]
 exit_code = int(exit_code_s)
 
 thread_id = fallback_sid
@@ -491,6 +498,8 @@ meta = {
     "thread_id": thread_id,
     "cwd": cwd,
     "sandbox": sandbox,
+    "model_override": effective_model,
+    "reasoning_effort_override": effective_effort,
     "out_file": os.path.abspath(out_file),
     "out_bytes": out_bytes,
     "events_file": os.path.abspath(events_file),
@@ -828,6 +837,10 @@ cmd_run() {
 
   local codex_model="${model:-${CODEX_MODEL:-}}"
   local codex_effort="${effort:-${CODEX_REASONING_EFFORT:-}}"
+  if [[ "${mode}" == "plan" ]]; then
+    codex_model="${codex_model:-${CODEX_PLAN_MODEL:-gpt-6.3-astra}}"
+    codex_effort="${codex_effort:-${CODEX_PLAN_EFFORT:-ultra}}"
+  fi
 
   local -a cmd=("${CODEX_BIN}" "exec")
   if [[ "${mode}" == "resume" ]]; then
@@ -914,7 +927,7 @@ cmd_run() {
     return $?
   fi
 
-  write_codex_meta_and_summary "${mode}" "${cwd}" "${sandbox:-inherited}" "${exit_code}" "${events_file}" "${out_file}" "${log_file}" "${target_meta}" "${session_id}"
+  write_codex_meta_and_summary "${mode}" "${cwd}" "${sandbox:-inherited}" "${exit_code}" "${events_file}" "${out_file}" "${log_file}" "${target_meta}" "${session_id}" "${codex_model}" "${codex_effort}"
   return "${exit_code}"
 }
 
